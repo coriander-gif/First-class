@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>雲上の個室 ファーストクラス体験</title>
+<meta name="claude:search" content="飛行機のファーストクラス個室を3DCGで体験するシミュレータ。座席をベッドに変え、食事を注文し、窓の景色や照明を変え、離陸から着陸まで楽しめる。フライトシミュレーター、機内体験ゲーム。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%}
+body{background:#101a2e;color:#f3ead8;font:13px system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+header{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #c6a664}
+h1{font:600 17px "Shippori Mincho",serif}
+#info{text-align:right;font-variant-numeric:tabular-nums}
+#view{flex:1;position:relative;min-height:0}
+canvas{display:block;touch-action:none;cursor:grab}
+#msg{position:absolute;left:10px;right:10px;top:10px;margin:auto;max-width:460px;background:#101a2eea;border:1px solid #c6a664;padding:8px 12px;text-align:center;pointer-events:none}
+nav,#panel{display:flex;gap:6px;padding:6px 8px;overflow-x:auto;flex-shrink:0}
+button{background:#1c2942;color:inherit;border:1px solid #4a5575;padding:8px 12px;border-radius:3px;white-space:nowrap;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#c6a664;color:#101a2e}
+button:focus-visible{outline:2px solid #fff}
+#full{position:fixed;inset:0;overflow:hidden;background:#000;z-index:5}
+#full[hidden]{display:none}
+#full canvas{position:absolute;left:50%;top:50%;transform:translate(calc(-50% + var(--x,0px)),calc(-50% + var(--y,0px))) scale(var(--z,1));width:min(100vw,calc((100vh - 120px)*16/9));cursor:pointer}
+#full button{position:absolute;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:1}
+@media(orientation:portrait){#full canvas{width:min(calc(100vh - 140px),calc(100vw*16/9));transform:translate(calc(-50% + var(--x,0px)),calc(-50% + var(--y,0px))) scale(var(--z,1)) rotate(90deg)}}
+</style></head><body>
+<div id="full" hidden><button id="close">客室に戻る</button></div>
+<header><h1>雲上の個室</h1><div id="info"></div></header>
+<div id="view"><div id="msg" role="status"></div></div>
+<nav id="tabs"></nav><div id="panel"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),V=$('view');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.25));V.prepend(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(72,1,.05,50);C.rotation.order='YXZ';
+S.background=new THREE.Color(0x101a2e);
+const hemi=new THREE.HemisphereLight(0xfff4e0,0x222233,.6);S.add(hemi);
+const mood=new THREE.PointLight(0xffc98a,.7,7);mood.position.set(0,2.1,0);S.add(mood);
+const lamp=new THREE.PointLight(0xffdca0,.6,2.5);lamp.position.set(.95,1.15,-.5);S.add(lamp);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6},o));
+const wood=M(0x5a3522,{roughness:.35}),leather=M(0xe6d8bd),navy=M(0x25365c),gold=M(0xc6a664,{metalness:.7,roughness:.3}),white=M(0xf7f5f0),dark=M(0x15171d);
+function add(g,m,x,y,z,p=S){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+const box=(w,h,d,m,x,y,z,p)=>add(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(a,b,h,m,x,y,z,p)=>add(new THREE.CylinderGeometry(a,b,h,24),m,x,y,z,p);
+const ball=(r,m,x,y,z,p)=>add(new THREE.SphereGeometry(r,16,12),m,x,y,z,p);
+function tex(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);return{g:c.getContext('2d'),t,w,h}}
+const clickable=[];function act(o,f){o.traverse(m=>{m.userData.f=f;clickable.push(m)});return o}
+
+// 客室
+box(3,.1,3.6,M(0x2b2438),0,-.05,0);
+const ceil=box(3,.1,3.6,M(0xd9d2c4),0,2.35,0);
+box(.1,2.3,3.6,M(0xcfc5b2),-1.5,1.15,0);
+box(3,1.5,.1,wood,0,.75,-1.8);box(3,.03,.12,gold,0,1.51,-1.79);
+box(3,1.5,.1,wood,0,.75,1.8);
+box(.08,1.5,1.3,wood,1.5,.75,-1.15);box(.08,1.5,1.3,wood,1.5,.75,1.15);
+const door=act(box(.05,1.45,1,M(0x6e432b),1.47,.73,1),()=>toggleDoor());
+box(.03,.2,.04,gold,-.05,0,-.4,door);
+let doorOpen=false;
+
+// 窓
+const sky=tex(672,299);sky.g.scale(672/1152,299/512);const skyM=new THREE.MeshBasicMaterial({map:sky.t});
+const shades=[];
+[-1.05,-.15,.75].forEach((z,n)=>{
+ const f=add(new THREE.CircleGeometry(.36,40),M(0xf0ece2),-1.443,1.25,z);f.rotation.y=Math.PI/2;f.scale.y=1.3;
+ const wg=new THREE.CircleGeometry(.3,40),uv=wg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+2-n)/3);
+ const w=add(wg,skyM,-1.44,1.25,z);w.rotation.y=Math.PI/2;w.scale.y=1.35;
+ const s=box(.02,.82,.62,M(0xbdb29c),-1.42,1.25,z);s.visible=false;shades.push(s);
+ act(w,()=>toggleShade());act(s,()=>toggleShade());
+});
+
+// 座席(背もたれとレッグレストが可動)
+const seat=new THREE.Group();S.add(seat);
+box(.8,.3,.7,navy,0,.2,.65,seat);box(.76,.14,.7,leather,0,.42,.65,seat);
+const back=new THREE.Group();back.position.set(0,.48,1);seat.add(back);
+box(.76,.95,.16,leather,0,.45,.06,back);box(.46,.22,.1,white,0,.82,-.06,back);
+const leg=new THREE.Group();leg.position.set(0,.45,.3);seat.add(leg);
+box(.7,.09,.6,leather,0,0,-.3,leg);
+[-.52,.52].forEach(x=>{box(.18,.6,.95,wood,x,.3,.7);box(.19,.03,.96,gold,x,.61,.7)});
+box(.7,.42,.45,navy,0,.21,-1.45);box(.68,.08,.43,leather,0,.46,-1.45);
+const duvet=box(.78,.08,1.25,M(0x8d2f45,{roughness:1}),0,.57,.15);duvet.visible=false;
+let pose=0,poseT=0;
+
+// サイドテーブル、ランプ、花、シャンパン
+box(.45,.65,1.1,wood,1.15,.33,-.35);box(.47,.03,1.12,gold,1.15,.67,-.35);
+cyl(.015,.015,.3,gold,1.25,.83,-.75);
+const shadeM=M(0xfff0cc,{emissive:0xaa8844});
+act(cyl(.08,.13,.16,shadeM,1.25,1.03,-.75),()=>{lamp.visible=!lamp.visible;shadeM.emissive.set(lamp.visible?0xaa8844:0);say('読書灯を'+(lamp.visible?'点けました':'消しました'))});
+cyl(.05,.035,.18,M(0x9fc6d8,{transparent:true,opacity:.6}),1.3,.78,.05);
+for(let i=0;i<7;i++)ball(.04,M(i%2?0xffffff:0xe8849a),1.3+Math.cos(i)*.06,.93+i%3*.03,.05+Math.sin(i)*.06);
+const bottle=new THREE.Group();bottle.position.set(1.05,.68,-.15);S.add(bottle);
+cyl(.055,.055,.22,M(0x1d3b28,{roughness:.2}),0,.11,0,bottle);cyl(.018,.04,.14,gold,0,.29,0,bottle);
+act(bottle,()=>order(0));
+
+// 食事テーブル
+const table=new THREE.Group();table.position.set(0,.82,-.1);S.add(table);table.visible=false;
+box(.85,.025,.45,wood,0,0,0,table);box(.6,.008,.38,white,0,.018,0,table);
+let dish=null,bites=0;
+const foods=[
+ ['シャンパン',g=>{cyl(.045,.008,.11,M(0xf2d479,{transparent:true,opacity:.8}),0,.13,0,g);cyl(.005,.005,.07,white,0,.04,0,g);cyl(.035,.035,.006,white,0,.005,0,g)}],
+ ['寿司',g=>{box(.4,.02,.14,dark,0,.01,0,g);[0xe8603c,0xf4a38a,0xb3202c,0xf6d04d,0xf1e6da].forEach((c,i)=>{box(.055,.028,.07,white,i*.075-.15,.035,0,g);box(.06,.015,.085,M(c),i*.075-.15,.056,0,g)})}],
+ ['和牛ステーキ',g=>{cyl(.17,.14,.02,white,0,.01,0,g);box(.13,.05,.09,M(0x6b2c1c),-.03,.045,0,g);for(let i=0;i<3;i++){ball(.022,M(0x3f8a3a),.08,.035,i*.04-.04,g);ball(.018,M(0xe87722),-.02+i*.03,.03,.09,g)}}],
+ ['デザート',g=>{cyl(.13,.11,.015,white,0,.008,0,g);cyl(.065,.065,.07,M(0xf3d6b0),0,.05,0,g);ball(.028,M(0xc4122f),0,.11,0,g)}],
+ ['コーヒー',g=>{cyl(.09,.07,.012,white,0,.006,0,g);cyl(.05,.038,.08,white,0,.05,0,g);cyl(.044,.044,.004,M(0x3a1f10),0,.092,0,g)}]];
+function order(i){poseT=0;table.visible=true;if(dish)table.remove(dish);dish=new THREE.Group();foods[i][1](dish);table.add(dish);bites=3;act(dish,eat);face(0,-.65);say(foods[i][0]+'をお持ちしました。料理をタップして召し上がれ');chime()}
+function eat(){if(!dish||!table.visible)return;if(--bites>0){dish.scale.multiplyScalar(.82);say(['ごちそうさまの前に、もうひと口','おいしい…！'][bites-1])}else{table.remove(dish);dish=null;table.visible=false;say('ごちそうさまでした。テーブルを片付けます')}}
+
+// モニター
+const tv=tex(1024,576);
+const scr=box(1.25,.72,.03,dark,0,1.3,-1.73);
+add(new THREE.PlaneGeometry(1.2,.675),new THREE.MeshBasicMaterial({map:tv.t}),0,0,.017,scr);
+let ch=0;const chs=['地図','フライト情報','映画','暖炉','星空'];
+act(scr,()=>openTV());
+let started=false;
+function openTV(){started=true;Z=1;X=Y=0;Q.clear();place();$('full').append(tv.t.image);$('full').hidden=false;drawTV()}
+$('close').onclick=()=>$('full').hidden=true;
+addEventListener('keydown',e=>{if(e.key=='Escape')$('full').hidden=true});
+// 全画面モニター: ピンチで拡大、拡大中は一本指で移動
+const Q=new Map(),mc=tv.t.image;let Z=1,X=0,Y=0,drag=0;
+function place(){const mx=innerWidth*(Z-1)/2,my=innerHeight*(Z-1)/2;X=Math.max(-mx,Math.min(mx,X));Y=Math.max(-my,Math.min(my,Y));mc.style.setProperty('--x',X+'px');mc.style.setProperty('--y',Y+'px');mc.style.setProperty('--z',Z)}
+function zoom(r){Z=Math.max(1,Math.min(5,Z*r));place()}
+mc.onpointerdown=e=>{Q.set(e.pointerId,[e.clientX,e.clientY]);drag=Q.size>1?99:0;mc.setPointerCapture(e.pointerId)};
+mc.onpointermove=e=>{const p=Q.get(e.pointerId);if(!p)return;const a=Q.size>1&&spread(Q);Q.set(e.pointerId,[e.clientX,e.clientY]);if(Q.size>1){const b=spread(Q);if(a&&b)zoom(b/a)}else{const dx=e.clientX-p[0],dy=e.clientY-p[1];drag+=Math.abs(dx)+Math.abs(dy);if(Z>1){X+=dx;Y+=dy;place()}}};
+mc.onpointercancel=e=>Q.delete(e.pointerId);
+mc.onpointerup=e=>{if(!Q.delete(e.pointerId)||Q.size||drag>8)return;ch=e.offsetY/mc.clientHeight>.87?Math.max(0,Math.min(4,e.offsetX/mc.clientWidth*5|0)):(ch+1)%5;drawTV()};
+mc.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.1:.9)};
+box(1.29,.76,.02,gold,0,1.3,-1.745);box(.5,.025,.06,dark,0,.9,-1.72);
+
+
+// 状態
+const dests=[['パリ',14.5,9700],['ニューヨーク',13,10800],['ドバイ',11,7900],['シンガポール',7,5300]];
+let dest=0,phase='搭乗中',prog=0,pt=0,turb=0,time=0,speed=1,shadeOn=false,sound=false,ac,gain,T=0;
+function say(t){$('msg').textContent=t}
+function toggleDoor(){doorOpen=!doorOpen;say(doorOpen?'扉を開けました':'扉を閉めて、完全な個室になりました')}
+function toggleShade(){shadeOn=!shadeOn;shades.forEach(s=>s.visible=shadeOn);say(shadeOn?'日よけを下ろしました':'日よけを上げました')}
+function seatMode(i){poseT=i;if(i){table.visible=false}duvet.visible=false;say(['座席を起こしました','ゆったりリクライニング','フルフラットのベッドになりました。おやすみなさい'][i]);if(i==2)face(0,.5)}
+function audio(){sound=!sound;if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++)d[i]=l=(l+(Math.random()-.5)*.08)*.99;const n=ac.createBufferSource();n.buffer=b;n.loop=true;gain=ac.createGain();n.connect(gain).connect(ac.destination);n.start()}ac.resume();say(sound?'機内の音をオンにしました':'音をオフにしました')}
+function chime(){if(!sound)return;[660,520].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.35;o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.8);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.8)})}
+const total=()=>dests[dest][1]*3600;
+function skip(){if(phase=='離陸'){prog+=Math.max(0,1200-pt)/total();pt=1200}else if(phase=='巡航')prog=Math.max(prog,1-1500/total());else if(phase=='着陸'){const t=Math.max(pt,1420);prog=1-(1500-t)/total();pt=t;speed=1;say('まもなく接地します')}else say('離陸すると使えます')}
+function fly(p){if(p=='離陸'&&phase!='搭乗中'&&phase!='到着')return say('すでに飛行中です');if(p=='着陸'&&phase!='巡航')return say('着陸は巡航中に選べます');phase=p;pt=0;if(cam=='歩')face(0,-.12);if(p=='着陸')prog=Math.max(prog,1-1500/total());if(p=='離陸'){prog=0;poseT=0}say(p=='離陸'?'まもなく離陸します。シートにお掛けください':'最終着陸態勢に入りました');chime()}
+
+// 視点
+let yaw=0,pitch=-.12,fov=72,cam='席';
+function face(y,p){cam='席';C.fov=fov;yaw=y;pitch=p}
+let down,moved;
+const el=R.domElement,ray=new THREE.Raycaster();
+const P=new Map(),spread=m=>{const[a,b]=[...m.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])};
+el.onpointercancel=e=>{P.delete(e.pointerId);down=null};
+el.onpointerdown=e=>{P.set(e.pointerId,[e.clientX,e.clientY]);down=[e.clientX,e.clientY];moved=P.size>1?99:0;el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(P.has(e.pointerId)){const a=P.size>1&&spread(P);P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size>1){const b=spread(P);if(a&&b)fov=Math.max(30,Math.min(90,fov*a/b));return}}if(!down)return;const dx=e.clientX-down[0],dy=e.clientY-down[1];moved+=Math.abs(dx)+Math.abs(dy);yaw+=dx*.004;pitch=Math.max(-1.3,Math.min(1,pitch+dy*.004));down=[e.clientX,e.clientY]};
+el.onpointerup=e=>{P.delete(e.pointerId);down=null;if(P.size||moved>8)return;const r=el.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},C);const h=ray.intersectObjects(S.children,true).find(h=>{let o=h.object;while(o){if(!o.visible)return false;o=o.parent}return true});if(h&&h.object.userData.f)h.object.userData.f(h.uv)};
+el.onwheel=e=>{fov=Math.max(30,Math.min(90,fov+e.deltaY*.03))};
+
+const n0=S.children.length;
+// 通路と他の個室
+const ceils=[],cream=M(0xcfc5b2),carpet=M(0x3a2f4a,{roughness:1});
+function label(t,w,h,x,y,z,ry,p=S){const c=tex(256,64),g=c.g;g.fillStyle='#101a2e';g.fillRect(0,0,256,64);g.fillStyle='#e8cd8a';g.font='32px serif';g.textAlign='center';g.fillText(t,128,43);const o=add(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:c.t}),x,y,z,p);o.rotation.y=ry;return o}
+function floor(w,d,x,z){box(w,.1,d,carpet,x,-.05,z);ceils.push(box(w,.1,d,M(0xd9d2c4),x,2.35,z))}
+
+floor(1.3,10.8,2.15,0);
+box(.02,.01,10.8,gold,1.62,.005,0);box(.02,.01,10.8,gold,2.68,.005,0);
+function suite(x,z,face,name){floor(x<0||x<1?3:2,3.54,x,z);box(x<1?3:2,1.52,3.54,wood,x,.76,z);const e=x<1?1.5:2.8,f=e+face*.02;
+ box(.03,.03,3.54,gold,e,1.52,z);const d=act(box(.04,1.4,.95,M(0x6e432b),f,.71,z),()=>say(name+'のお部屋は扉が閉まっています。お静かに'));box(.03,.2,.04,gold,face*.04,0,.35,d);label(name,.3,.09,f+face*.025,1.2,z,face*Math.PI/2)}
+suite(0,-3.63,1,'1A');suite(0,3.63,1,'3A');[-3.6,0,3.6].forEach((z,i)=>suite(3.8,z,-1,i+1+'K'));
+label('2A',.3,.09,.03,.47,0,Math.PI/2,door);
+// ビジネスクラスとの仕切りカーテン
+const cur=M(0x3b1f3f,{roughness:1});
+for(let i=0;i<12;i++)act(cyl(.07,.08,2.2,cur,1.56+i*.108,1.1,5.42+(i%2)*.04),()=>say('この先はビジネスクラスです。カーテンで仕切られています'));
+box(1.3,.06,.08,gold,2.15,2.24,5.42);label('BUSINESS CLASS',.8,.2,2.15,1.9,5.32,Math.PI);
+// トイレ
+floor(2.5,1.9,2.15,-6.37);
+const tile=M(0xbfb6a4,{emissive:0x332f29});box(.1,2.3,1.9,tile,.9,1.15,-6.37);box(.1,2.3,1.9,tile,3.4,1.15,-6.37);box(2.5,2.3,.1,tile,2.15,1.15,-7.32);
+box(.9,2.3,.1,wood,1.3,1.15,-5.42);box(.9,2.3,.1,wood,3,1.15,-5.42);box(.8,.75,.1,wood,2.15,1.93,-5.42);
+let wcOpen=false,lidOpen=false;
+function toggleWC(){wcOpen=!wcOpen;say(wcOpen?'お手洗いの扉を開けました':'お手洗いの扉を閉めました')}
+const wcDoor=act(box(.8,1.55,.05,M(0x6e432b),2.15,.775,-5.42),toggleWC);box(.04,.2,.1,gold,-.3,.2,0,wcDoor);label('お手洗い',.5,.13,0,.5,.035,0,wcDoor);
+box(.5,.75,.2,white,1.55,.55,-7.15);act(cyl(.22,.16,.42,white,1.55,.21,-6.82),flush);
+const lid=new THREE.Group();lid.position.set(1.55,.45,-7.02);S.add(lid);box(.4,.035,.44,wood,0,0,.22,lid);
+act(lid,()=>{lidOpen=!lidOpen;say(lidOpen?'ふたを開けました':'ふたを閉めました')});
+act(box(.14,.14,.03,gold,1.95,.85,-7.25),flush);
+box(.5,.8,1,wood,3.1,.4,-6.5);box(.54,.05,1.04,white,3.08,.83,-6.5);
+const basin=act(cyl(.2,.14,.08,M(0xdfeaf0,{roughness:.15}),3.02,.89,-6.5),wash);
+box(.03,.18,.03,gold,3.24,.95,-6.5);box(.16,.03,.03,gold,3.17,1.04,-6.5);
+box(.03,.8,.9,gold,3.34,1.48,-6.5);box(.02,.74,.84,M(0xc4d8e2,{metalness:.9,roughness:.08}),3.32,1.48,-6.5);
+box(.2,.1,.25,white,3.1,.91,-6.12);cyl(.03,.03,.16,M(0xd99aa8),3.1,.94,-6.9);for(let i=0;i<5;i++)ball(.035,M(0xf4c4cf),3.12+Math.cos(i*1.3)*.05,1.06,-6.9+Math.sin(i*1.3)*.05);
+function rush(sec){if(!sound)return;const b=ac.createBuffer(1,ac.sampleRate*sec,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()-.5)*.5*(1-i/d.length);const n=ac.createBufferSource();n.buffer=b;n.connect(ac.destination);n.start()}
+function flush(){rush(1.5);say('シュゴッ。機内の真空式トイレで流しました')}
+function wash(){rush(1);say('温かいお湯で手を洗いました')}
+
+// 部屋の外はまとめて、歩いている間だけ描画
+const outside=new THREE.Group();outside.add(...S.children.slice(n0));S.add(outside);outside.visible=false;
+const out=document.createElement('button');out.style.cssText='position:absolute;bottom:8px';V.append(out);
+out.onclick=()=>{if(cam=='歩')face(0,-.12);else{doorOpen=true;walk()}};
+let outMode;
+
+// 歩いて移動
+let wx=.3,wz=-.3;
+function walk(x=.3,z=-.3,y=-Math.PI/2){cam='歩';poseT=0;table.visible=false;duvet.visible=false;wx=x;wz=z;yaw=y;pitch=-.1;say('矢印ボタンか矢印キーで歩き、ドラッグで見回せます。扉はタップで開きます')}
+function canGo(x,z){return[[-1.3,.85,-1.15,.15],[.65,1.36,0,.45],doorOpen&&[1.3,1.65,0,.42],[1.6,2.65,-5.25,5.25],wcOpen&&[1.85,2.45,-5.65,-5.2],[1.85,3,-6.65,-5.55]].some(r=>r&&x>=r[0]&&x<=r[1]&&z>=r[2]&&z<=r[3])}
+const keys=new Set(),pad=document.createElement('div');pad.style.cssText='position:absolute;right:8px;bottom:8px;display:grid;grid-template-columns:repeat(3,48px);gap:4px';V.append(pad);
+[['ArrowUp','▲','1/2'],['ArrowLeft','◀','2/1'],['ArrowDown','▼','2/2'],['ArrowRight','▶','2/3']].forEach(([k,t,a])=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='height:48px;touch-action:none;user-select:none;grid-area:'+a;b.onpointerdown=e=>{keys.add(k);b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(k);b.oncontextmenu=e=>e.preventDefault();pad.append(b)});
+addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){keys.add(e.key);e.preventDefault()}});addEventListener('keyup',e=>keys.delete(e.key));addEventListener('blur',()=>keys.clear());
+function stroll(dt){const f=keys.has('ArrowUp')-keys.has('ArrowDown'),s=keys.has('ArrowRight')-keys.has('ArrowLeft'),v=1.4*dt,dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*v,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*v;if(canGo(wx+dx,wz))wx+=dx;if(canGo(wx,wz+dz))wz+=dz}
+
+// 操作パネル
+const moodC=(c,n)=>[n,()=>{mood.color.set(c);say('照明: '+n)}];
+const menus={
+ フライト:[['離陸する',()=>fly('離陸')],['着陸する',()=>fly('着陸')],['行き先を変える',()=>{if(phase!='搭乗中'&&phase!='到着')return say('行き先は地上で変更できます');dest=(dest+1)%4;phase='搭乗中';prog=0;say('行き先: '+dests[dest][0])}],...[1,10,60,600].map(n=>[n==1?'等速':n+'倍速',()=>{speed=n;say(n==1?'実際の速さで進みます':n+'倍速で早送りします')}]),['次の場面へ',()=>skip()],['揺れを体験',()=>{turb=6;say('気流の悪いところを通過します');chime()}],['音の入/切',audio]],
+ 座席:[['起こす',()=>seatMode(0)],['くつろぐ',()=>seatMode(1)],['ベッドにする',()=>seatMode(2)],['扉の開閉',toggleDoor],['マッサージ',()=>{turb=-5;say('背中と腰をもみほぐしています…')}],['パジャマとポーチ',()=>say('上質なパジャマ、スリッパ、化粧水入りポーチをお届けしました')]],
+ お食事:[...foods.map((f,i)=>[f[0],()=>order(i)]),['客室乗務員を呼ぶ',()=>{chime();say(['「お呼びでしょうか。お飲み物はいかがですか」','「ベッドのご用意はいつでもどうぞ」','「'+dests[dest][0]+'の天気は晴れの予報です」','「左の窓の景色がきれいですよ」'][Math.random()*4|0])}]],
+ 空間:[['昼',()=>time=0],['夕焼け',()=>time=1],['夜',()=>time=2],['日よけ',toggleShade],['窓の下を切替',()=>{under=(under+1)%3;say('窓の下: '+['現在地に合わせる','海','陸'][under])}],moodC(0xffc98a,'電球色'),moodC(0x7a5cff,'紫のオーロラ'),moodC(0x3fb8ff,'青い海'),moodC(0xff6f91,'桜色'),['映像を切替',()=>{started=true;ch=(ch+1)%5}],['モニター全画面',()=>openTV()]],
+ 移動:[['部屋の外へ歩く',()=>{doorOpen=true;walk()}],['トイレの前へ',()=>walk(2.15,-4.3,0)],['カーテンの前へ',()=>walk(2.15,4.2,Math.PI)],['自室の扉',toggleDoor],['トイレの扉',toggleWC],['席に戻る',()=>face(0,-.12)]],
+ 視点:[['座席から',()=>face(0,-.12)],['窓を見る',()=>face(1.57,0)],['モニター',()=>{face(0,0);fov=48}],['天井を見る',()=>face(0,1)],['全体を見下ろす',()=>cam='上'],['ズーム戻す',()=>{fov=72}]]};
+Object.keys(menus).forEach((k,i)=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>{[...$('tabs').children].forEach(x=>x.setAttribute('aria-pressed',x==b));$('panel').replaceChildren(...menus[k].map(([n,f])=>{const a=document.createElement('button');a.textContent=n;a.onclick=f;return a}))};$('tabs').append(b);if(!i)b.click()});
+
+const stars=Array.from({length:90},()=>[Math.random()*512,Math.random()*170]);
+// 継ぎ目のないノイズから雲と地表を生成
+function noise(){const n=new Float32Array(65536);for(let f=4,a=.5;f<=64;f*=2,a/=2){const v=Array.from({length:f*f},Math.random),s=256/f;for(let y=0;y<256;y++)for(let x=0;x<256;x++){const i=x/s|0,j=y/s|0;let u=x/s-i,w=y/s-j;u*=u*(3-2*u);w*=w*(3-2*w);const p=(i,j)=>v[j%f*f+i%f];n[y*256+x]+=a*((p(i,j)*(1-u)+p(i+1,j)*u)*(1-w)+(p(i,j+1)*(1-u)+p(i+1,j+1)*u)*w)}}return n}
+function paint(fn){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),d=g.createImageData(256,256);for(let i=0;i<65536;i++)d.data.set(fn(i),i*4);g.putImageData(d,0,0);return c}
+const n1=noise(),n2=noise(),lim=v=>Math.max(0,Math.min(1,v));
+const clouds=[[[255,255,255],[150,175,210]],[[255,190,140],[120,80,120]],[[100,115,160],[25,32,60]]].map(([a,b])=>paint(i=>{const k=lim((n1[i]-.42)*4),s=lim((n1[i]-n1[(i+1536)%65536])*7+.55);return[...a.map((v,j)=>b[j]+(v-b[j])*s),k*245]}));
+const lands=[0,1,2].map(t=>paint(i=>{const h=n1[i],f=n2[((i>>11)*97+((i&255)>>3)*13)*31%65536];let c=h<.45?[30,75,115]:h<.47?[180,170,130]:[55+f*90,85+f*55,50+f*30];if(t==1)c=[c[0]*1.1,c[1]*.7,c[2]*.6];if(t==2){c=[5,9,18];if(h>.47&&Math.random()<lim((n2[i]-.45)*3))c=[255,190+Math.random()*60,100]}return[...c,255]}));
+// 奥行きをつけて面を敷く
+function plane(img,hy,h,shift){const g=sky.g;for(let y=hy+2;y<512;y+=2){const d=h/(y-hy),w=Math.max(120,420/d),o=(shift/d)%w,v=(d*90|0)%256;for(let x=-o;x<1152;x+=w)g.drawImage(img,0,v,256,1,x,y,w+1,2)}}
+function grad(y0,y1,...c){const g=sky.g,gr=g.createLinearGradient(0,y0,0,y1);c.forEach((v,i)=>gr.addColorStop(i/(c.length-1),v));g.fillStyle=gr;g.fillRect(0,y0,1152,y1-y0)}
+let travel=0,last=0;
+// 海のテクスチャと、現在地が海の上かの判定
+const seas=[[[8,62,120],[90,170,210]],[[60,35,85],[255,150,90]],[[3,10,26],[60,85,130]]].map(([a,b])=>paint(i=>{const y=i>>8,x=i&255,k=lim((n2[(y*4%256)*256+x]-.52)*3.5)+(Math.random()<.008?.8:0);return[...a.map((v,j)=>v+(b[j]-v)*lim(k)+(n1[i]-.5)*30),255]}));
+let seaA=0,under=0,wasSea=false;
+function overSea(){if(under)return under==1;const[x,y]=route(prog);return!land.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[d,e]=p[j];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c})}
+function drawSky(){const g=sky.g,air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0;
+ const low=(1-air)**4,spd=phase=='巡航'?25:phase=='離陸'?(pt<35?500*(pt/35)**2:25+475*low):phase=='着陸'?(pt<1440?25+300*low:325*lim((1500-pt)/60)):0;travel+=spd*Math.min(.1,T-last)*Math.min(speed,8);last=T;
+ const hy=Math.round(320-air*50),haze=['#cfe6f8','#ffb06a','#1d2b4d'][time];
+ grad(0,hy+2,['#0b3d8c','#1c1b4d','#01030c'][time],['#4c93dc','#7a4a80','#0a1430'][time],haze);
+ const hi=lim((air-.6)/.4),bulge=55*hi;
+ if(hi){g.globalAlpha=hi;grad(0,hy-40,'#000208',['#06256b','#140f3a','#000208'][time],['#2f78d0','#5a3a70','#061030'][time]+'00');g.fillStyle='#fff';stars.forEach(s=>{g.globalAlpha=hi*.7;g.fillRect(s[0]*2.25,s[1]*.7,2,2)});g.globalAlpha=1}
+ if(time==2){g.fillStyle='#fff';stars.forEach((s,i)=>{g.globalAlpha=.4+.5*Math.abs(Math.sin(T+i));g.fillRect(s[0]*2.25,s[1]*1.4,2,2)});g.globalAlpha=1}
+ const sx=820,sy=time==0?70:time==1?hy-35:100,r=time==1?150:90,glow=g.createRadialGradient(sx,sy,0,sx,sy,r);glow.addColorStop(0,'#fff');glow.addColorStop(.14,['#fffbe8','#ffd27a','#e8eeff'][time]);glow.addColorStop(.18,['#fff6','#ff9a4088','#8899cc33'][time]);glow.addColorStop(1,'#fff0');g.fillStyle=glow;g.fillRect(sx-r,sy-r,r*2,r*2);
+ const curve=()=>{g.beginPath();g.moveTo(0,hy+bulge);g.quadraticCurveTo(576,hy-bulge,1152,hy+bulge)};
+ const sea=overSea();seaA+=((sea?1:0)-seaA)*.08;if(sea!=wasSea){wasSea=sea;if(air>.005)say(sea?'窓の下に海が広がってきました':'窓の下に陸地が見えてきました')}
+ g.save();curve();g.lineTo(1152,512);g.lineTo(0,512);g.clip();
+ plane(lands[time],hy,200+air*500,travel);
+ if(seaA>.02){g.globalAlpha=seaA;plane(seas[time],hy,200+air*500,travel+Math.sin(T)*4);for(let i=0;i<3;i++){const x=1300-(travel*.5+i*470)%1450,y=hy+60+i*45,s=(1.2-air*.7)*(1+i*.4);g.fillStyle='#fff8';g.fillRect(x-60*s,y,60*s,2);g.fillStyle=time==2?'#ffd37a':'#e8e8e8';g.fillRect(x,y-3*s,22*s,6*s)}g.globalAlpha=1}
+ if(air>.22){g.globalAlpha=lim((air-.22)*4)*(1-hi*.3);plane(clouds[time],hy,220+hi*500,travel*.8);g.globalAlpha=1}
+ g.restore();
+ g.globalAlpha=1-hi;grad(hy-25,hy+70,haze+'00',haze,haze+'00');g.globalAlpha=1;
+ if(hi){[[46,'22'],[26,'33'],[12,'66'],[4,'cc']].forEach(([w,a])=>{g.lineWidth=w;g.strokeStyle=['#8fd0ff','#ff9a6a','#4a78d0'][time]+a;g.globalAlpha=hi;curve();g.stroke()});g.globalAlpha=1}
+ if(time==1){g.fillStyle='#ffc06055';for(let i=0;i<60;i++)g.fillRect(sx-40+Math.sin(i*7+T*3)*(10+i),hy+8+i*2.5,35,2)}
+ if(air<.005){g.fillStyle=time==2?'#151a26':'#8b939d';g.fillRect(0,400,1152,112);for(let i=0;i<14;i++){const x=((i*100-travel*2)%1400+1400)%1400-100;g.fillStyle=time==2?'#ffd37a':'#f4f4ee';g.fillRect(x,460,time==2?8:50,6);if(!spd){g.fillStyle='#6d7889';g.fillRect(i*90,hy-5-i*37%45,80,60+i*37%45);g.fillStyle=time==2?'#ffd98a':'#bcd8ee';for(let k=0;k<5;k++)g.fillRect(i*90+8+k*14,hy+15,8,8)}}}
+ // 雲を突き抜ける
+ const thru=lim(1-Math.abs(air-.2)*30);if(thru){g.fillStyle=['#e8eef5','#d89a88','#283048'][time];g.globalAlpha=thru*.92;g.fillRect(0,0,1152,512);g.globalAlpha=1}
+ // 高高度では窓に氷の結晶がつく
+ if(hi){g.strokeStyle='#ffffffbb';g.lineWidth=1.5;g.globalAlpha=hi;for(let w=0;w<3;w++)for(let i=0;i<26;i++){const x=w*384+80+i*9+Math.sin(i*7)*8,y=500-Math.abs(Math.sin(i*3+w))*34-((i-13)**2)*.35,r=3+i*5%7;g.beginPath();for(let k=0;k<3;k++){const c=Math.cos(k*1.05)*r,s=Math.sin(k*1.05)*r;g.moveTo(x-c,y-s);g.lineTo(x+c,y+s)}g.stroke()}g.globalAlpha=1}
+ // 主翼とエンジン
+ const bend=air*22,poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x,y));g.fill()};
+ g.fillStyle=['#7d8896','#5d4552','#171c28'][time];g.beginPath();g.ellipse(170,462,85,34,-.08,0,7);g.fill();
+ poly(['#c3ccd6','#a98282','#2b3345'][time],[[0,370],[440,400-bend],[455,416-bend],[0,480]]);
+ poly(['#eef2f6','#ffc49a','#56607a'][time],[[0,370],[440,400-bend],[440,405-bend],[0,388]]);
+ poly(['#1c3d7a','#3a2450','#101830'][time],[[440,402-bend],[462,345-bend],[476,345-bend],[456,416-bend]]);
+ if(T%1.4<.12){g.fillStyle='#ff3030';g.beginPath();g.arc(469,345-bend,7,0,7);g.fill()}
+ sky.t.needsUpdate=true}
+// 大まかな大陸の輪郭(経度,緯度)
+const land=['-10,36 -9,44 -2,44 -5,48 8,54 5,62 25,71 70,73 105,78 180,68 160,60 140,54 130,43 122,40 122,30 108,21 105,9 100,13 98,8 90,22 80,10 72,20 60,25 50,30 56,24 43,13 33,30 36,36 27,41 15,38 3,43','-17,15 -10,35 10,37 32,31 43,11 51,11 40,-15 20,-35 9,0 -8,5','-168,66 -130,70 -80,72 -55,52 -70,43 -81,25 -97,27 -97,16 -80,8 -105,20 -124,40 -135,58','-80,8 -35,-6 -55,-35 -73,-54 -71,-18','114,-22 130,-12 142,-11 153,-28 145,-38 115,-34','130,31 136,34 141,36 142,45 140,41 133,36','95,5 106,-6 104,0','109,1 119,5 117,-4','131,-1 150,-8 141,-9'].map(s=>s.split(' ').map(p=>p.split(',').map(Number)));
+const geo=[[2.5,49,-8],[-73.8,40.6,-14],[55.4,25.3,-5],[104,1.4,-1]],RAD=Math.PI/180;
+function route(t){const v=(lo,la)=>new THREE.Vector3(Math.cos(la*RAD)*Math.cos(lo*RAD),Math.cos(la*RAD)*Math.sin(lo*RAD),Math.sin(la*RAD)),a=v(139.8,35.5),b=v(geo[dest][0],geo[dest][1]),w=a.angleTo(b),p=a.multiplyScalar(Math.sin((1-t)*w)).addScaledVector(b,Math.sin(t*w)).divideScalar(Math.sin(w));return[Math.atan2(p.y,p.x)/RAD,Math.asin(p.z)/RAD]}
+function drawTV(){const g=tv.g,d=dests[dest],W=1024,H=576,tot=d[1]*3600,el=prog*tot,air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0;
+ const text=(s,x,y,n=24,c='#fff',a='left')=>{g.fillStyle=c;g.font=n+'px system-ui,sans-serif';g.textAlign=a;g.fillText(s,x,y)};
+ const poly=(p,c)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x,y));g.fill()};
+ const clock=h=>{const m=((600+el/60+h*60)%1440+1440)%1440|0;return`${m/60|0}:${String(m%60).padStart(2,'0')}`};
+ const kmh=Math.round(air?350+air*550:phase=='離陸'?Math.min(280,pt*8):phase=='着陸'?250*lim((1500-pt)/60):0);
+ const rest=`${(tot-el)/3600|0}時間${((tot-el)/60|0)%60}分`;
+ g.fillStyle='#061126';g.fillRect(0,0,W,H);
+ if(ch==0){const c0=route(.5)[0],span=dest==3?70:dest==1?200:165,k=W/span,midLat=dest==3?18:42;
+  const P=(lo,la)=>[W/2+(((lo-c0)%360+540)%360-180)*k,H/2-(la-midLat)*k];
+  grad2(g,0,H,'#0a2a52','#06162f');
+  g.strokeStyle='#ffffff14';g.lineWidth=1;for(let x=0;x<W;x+=128){g.strokeRect(x,0,0,H)}for(let y=32;y<H;y+=128)g.strokeRect(0,y,W,0);
+  land.forEach(s=>{const first=P(...s[0]);let prev=s[0][0],lo0=first[0];const pts=s.map(([lo,la])=>[lo0+(lo-s[0][0])*k,P(lo,la)[1]]);[-360,0,360].forEach(o=>poly(pts.map(([x,y])=>[x+o*k,y]),'#3f6b4f'))});
+  const line=(to,c,dash)=>{g.strokeStyle=c;g.lineWidth=4;g.setLineDash(dash);g.beginPath();for(let i=0;i<=80;i++)g[i?'lineTo':'moveTo'](...P(...route(i/80*to)));g.stroke();g.setLineDash([])};
+  line(1,'#ffffff88',[10,10]);if(prog>0)line(prog,'#ffcf5a',[]);
+  [[0,'東京'],[1,d[0]]].forEach(([t,n])=>{const[x,y]=P(...route(t));g.fillStyle='#fff';g.beginPath();g.arc(x,y,7,0,7);g.fill();text(n,x,y+34,26,'#fff','center')});
+  const[x,y]=P(...route(prog)),[x2,y2]=P(...route(Math.min(1,prog+.01))),[x1,y1]=P(...route(Math.max(0,prog-.01)));
+  g.save();g.translate(x,y);g.rotate(Math.atan2(y2-y1,x2-x1));poly([[24,0],[4,-4],[-4,-22],[-10,-22],[-6,-4],[-18,-3],[-23,-10],[-27,-10],[-24,0],[-27,10],[-23,10],[-18,3],[-6,4],[-10,22],[-4,22],[4,4]],'#fff');g.restore();
+  g.fillStyle='#000a';g.fillRect(0,438,W,70);text(`残り ${rest}`,30,486,28);[[Math.round(air*11500*3.28084).toLocaleString()+' ft',Math.round(air*11500).toLocaleString()+' m',420,'left','#fff'],[Math.round(kmh/1.852)+' ノット',kmh+' km/h',640,'left','#fff'],[Math.round(d[2]*(1-prog)/1.852).toLocaleString()+' 海里',Math.round(d[2]*(1-prog)).toLocaleString()+' km',W-30,'right','#ffcf5a']].forEach(([u,v,x,al,c])=>{text(u,x,465,22,'#9fb4d8',al);text(v,x,498,28,c,al)})}
+ if(ch==1){[['到着まで',rest],['高度',Math.round(air*11500).toLocaleString()+' m',Math.round(air*11500*3.28084).toLocaleString()+' ft'],['対地速度',kmh+' km/h',Math.round(kmh/1.852)+' ノット'],['外気温',Math.round(15-air*70)+' ℃'],['東京の時刻',clock(0)],[d[0]+'の時刻',clock(geo[dest][2])]].forEach(([a,b,u],i)=>{const x=30+i%3*328,y=80+(i/3|0)*170;g.fillStyle='#13264a';g.fillRect(x,y,308,150);text(a,x+22,y+40,22,'#9fb4d8');if(u)text(u,x+22,y+76,28,'#ffcf5a');text(b,x+22,y+126,44)});
+  g.fillStyle='#ffffff22';g.fillRect(30,450,964,10);g.fillStyle='#ffcf5a';g.fillRect(30,450,964*prog,10);text('東京',30,492);text(d[0],994,492,24,'#fff','right')}
+ if(ch==2){grad2(g,0,330,'#1d1446','#f79a62');g.fillStyle='#ffeab0';g.beginPath();g.arc(560,300,70,0,7);g.fill();
+  [['#6b3f68',300,40,7],['#38264d',340,60,18]].forEach(([c,base,a,s])=>{const p=[[0,H]];for(let x=0;x<=W;x+=32)p.push([x,base-Math.abs(Math.sin((x+T*s)*.006)+Math.sin((x+T*s)*.017))*a]);p.push([W,H]);poly(p,c)});
+  grad2(g,360,H,'#b5607a','#10183a');for(let i=0;i<70;i++){g.fillStyle='#ffd9a077';g.fillRect(560+Math.sin(i*5+T*2)*(20+i*2)-30,364+i*3,60,2)}
+  const bx=(T*14)%1200-90;poly([[bx,420],[bx+120,420],[bx+95,442],[bx+20,442]],'#0b0d1c');poly([[bx+60,340],[bx+60,412],[bx+115,412]],'#f3e3c8');
+  g.fillStyle='#000';g.fillRect(0,0,W,44);g.fillRect(0,462,W,46);text('黄昏の海を、一艘の舟が帰っていく。',W/2,493,24,'#fff','center')}
+ if(ch==3){g.fillStyle='#1a0d09';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';for(let i=0;i<50;i++){const h=(T*(90+i%7*15)+i*53)%260,r=60*(1-h/280),x=512+Math.sin(i*9)*230*(1-h/330)+Math.sin(T*4+i)*14,y=440-h,q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(255,${210-h*.7|0},60,${.5*(1-h/260)})`);q.addColorStop(1,'rgba(160,20,0,0)');g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}g.globalCompositeOperation='source-over';[[250,430,780,490],[250,490,780,430]].forEach(([a,b,c,e])=>{g.strokeStyle='#4a2a18';g.lineWidth=34;g.lineCap='round';g.beginPath();g.moveTo(a,b);g.lineTo(c,e);g.stroke()})}
+ if(ch==4){grad2(g,0,H,'#01020a','#182452');for(let i=0;i<360;i++){g.globalAlpha=.35+.65*Math.abs(Math.sin(T+i));g.fillStyle='#fff';g.fillRect((i*389+i*i*7)%W,(i*211+i*i*3)%500,i%17?2:4,i%17?2:4)}g.globalAlpha=1;const s=T%6;if(s<.7){g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(800-s*500,60+s*250);g.lineTo(870-s*500,25+s*250);g.stroke()}}
+ // 操作バーと画面の反射
+ g.fillStyle='#000c';g.fillRect(0,508,W,68);chs.forEach((n,i)=>{const x=i*W/5+W/10;if(i==ch){g.fillStyle='#c6a664';g.fillRect(x-80,568,160,5)}text(n,x,550,26,i==ch?'#ffcf5a':'#ccd','center')});
+ poly([[0,0],[360,0],[150,H],[0,H]],'#ffffff08');
+ 
+ if(!started){grad2(g,0,H,'#0b1734','#3a2b55');g.strokeStyle='#c6a664';g.lineWidth=3;g.strokeRect(36,36,W-72,H-72);text('雲上の個室',W/2,200,76,'#f3ead8','center');text('ファーストクラスへようこそ',W/2,270,32,'#c6a664','center');text(`東京 から ${d[0]} へ`,W/2,335,30,'#ccd','center');g.globalAlpha=.65+.35*Math.sin(T*3);g.fillStyle='#c6a664';g.fillRect(W/2-200,400,400,78);text('タップしてはじめる',W/2,451,32,'#0b1734','center');g.globalAlpha=1}
+ g.textAlign='left';tv.t.needsUpdate=true}
+function grad2(g,y0,y1,a,b){const q=g.createLinearGradient(0,y0,0,y1);q.addColorStop(0,a);q.addColorStop(1,b);g.fillStyle=q;g.fillRect(0,y0,1024,y1-y0)}
+
+function size(){const w=V.clientWidth,h=V.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+new ResizeObserver(size).observe(V);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clock=new THREE.Clock();let frame=0,skyAt=-1,tvAt=-1;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.1);T+=dt;const d=dests[dest];
+ if(phase!='搭乗中'&&phase!='到着'){pt+=dt*speed;prog=Math.min(1,prog+dt*speed/total());
+  if(phase=='離陸'&&pt>=1200){phase='巡航';say('高高度に到達！高度11,500m。空は濃い青になり、地球の丸みが見えます');chime()}
+  if(phase=='巡航'&&prog>=1-1500/total())fly('着陸');
+  if(phase=='着陸'&&pt>=1500){speed=1;phase='到着';prog=1;say(d[0]+'に到着しました。ご搭乗ありがとうございました');chime()}}
+ const rumble=calm?0:(turb>0?.025:0)+((phase=='離陸'&&pt<60)||(phase=='着陸'&&pt>1440&&pt<1490)?.012:0);
+ const massage=turb<0&&!calm?Math.sin(T*14)*.006:0;turb=turb>0?Math.max(0,turb-dt):Math.min(0,turb+dt);
+ pose+=(poseT-pose)*Math.min(1,dt*2);
+ const rec=pose<1?pose*.5:.5+(pose-1)*1.02;back.rotation.x=rec;leg.rotation.x=-1.25*Math.max(0,1-pose);
+ if(poseT==2&&pose>1.9)duvet.visible=true;
+ door.position.z+=((doorOpen?1:0)-door.position.z)*Math.min(1,dt*3);
+ outside.visible=cam=='歩';if(outMode!==outside.visible){outMode=outside.visible;out.textContent=outMode?'席に戻る':'外に出る';out.style.left=outMode?'8px':'auto';out.style.right=outMode?'auto':'8px'}
+ const top=cam=='上';ceil.visible=!top;ceils.forEach(c=>c.visible=!top);pad.style.display=cam=='歩'?'grid':'none';
+ wcDoor.position.x+=((wcOpen?2.95:2.15)-wcDoor.position.x)*Math.min(1,dt*3);wcDoor.position.z=wcOpen?-5.35:-5.42;lid.rotation.x+=((lidOpen?-1.7:0)-lid.rotation.x)*Math.min(1,dt*5);
+ if(top){C.position.set(2.6,3.9,2.4);C.lookAt(0,.4,-.1);C.fov=60*fov/72}else{const k=Math.min(1,pose/2);C.position.set(0,1.25-.3*k+massage,.62+.45*k);C.rotation.set(pitch,yaw,0);C.fov=fov}
+ if(cam=='歩'){stroll(dt);C.position.set(wx,1.55,wz)}
+ C.position.x+=(Math.random()-.5)*rumble;C.position.y+=(Math.random()-.5)*rumble;C.updateProjectionMatrix();
+ hemi.intensity=shadeOn?.3:[.75,.5,.22][time];
+ if(gain)gain.gain.value=sound?(phase=='離陸'?.7:phase=='搭乗中'||phase=='到着'?.08:.3):0;
+ if(T-skyAt>=1/12){skyAt=T;drawSky()}
+ const full=!$('full').hidden;if((cam!='歩'||full)&&T-tvAt>=(!started?.2:ch<2?.6:1/12)){tvAt=T;drawTV()}
+ if(frame++%6==0){const air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0,m=Math.round(d[1]*60*(1-prog));
+  $('info').textContent=`東京発 ${d[0]}行き ${phase}｜高度 ${Math.round(air*11500)}m　残り ${m/60|0}時間${m%60}分${speed>1?`　▶▶${speed}倍`:''}`}
+ if(!full)R.render(S,C)}
+say('ようこそ。指やマウスで見回し、下のボタンか室内の物をタップしてください');loop();
+</script></body></html>
