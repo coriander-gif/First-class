@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8">
 <title>雲上の個室 ファーストクラス体験</title>
 <meta name="claude:search" content="飛行機のファーストクラス個室を3DCGで体験するシミュレータ。座席をベッドに変え、食事を注文し、窓の景色や照明を変え、離陸から着陸まで楽しめる。フライトシミュレーター、機内体験ゲーム。">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"> 
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark}
@@ -59,7 +59,37 @@ box(.03,.2,.04,gold,-.05,0,-.4,door);
 let doorOpen=false;
 
 // 窓
-const sky=tex(672,299);sky.g.scale(672/1152,299/512);const skyM=new THREE.MeshBasicMaterial({map:sky.t});
+const U={uT:{value:0},uHy:{value:320},uAir:{value:0},uSea:{value:0},uThru:{value:0},uU:{value:0},uC:{value:0},uRun:{value:0},uShip:{value:0},uNight:{value:0},uSunset:{value:0},land:{value:null},sea:{value:null},cloud:{value:null},over:{value:null},top:{value:new THREE.Color()},mid:{value:new THREE.Color()},haze:{value:new THREE.Color()},glow:{value:new THREE.Color()},atmo:{value:new THREE.Color()},sunY:{value:70}};
+const skyM=new THREE.ShaderMaterial({uniforms:U,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
+varying vec2 v;uniform float uT,uHy,uAir,uSea,uThru,uU,uC,uRun,uShip,uNight,uSunset,sunY;uniform sampler2D land,sea,cloud,over;uniform vec3 top,mid,haze,glow,atmo;
+float box(vec2 p,vec2 a,vec2 b){vec2 s=step(a,p)*step(p,b);return s.x*s.y;}
+void main(){
+ vec2 p=vec2(v.x*1152.,(1.-v.y)*512.);float hi=clamp((uAir-.6)/.4,0.,1.),hy=uHy;
+ float k=clamp(p.y/hy,0.,1.);vec3 c=k<.5?mix(top,mid,k*2.):mix(mid,haze,k*2.-1.);
+ c=mix(c,mix(vec3(0.,.01,.03),c,smoothstep(.25,1.,k)),hi);
+ vec2 cell=floor(p/9.);float r=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
+ c+=step(.985,r)*(1.-smoothstep(1.,2.,length(p-cell*9.-4.5)))*max(uNight,hi*.7)*(.6+.4*sin(uT*2.+r*900.))*(1.-k);
+ float sd=length(p-vec2(820.,sunY)),R=90.+uSunset*60.;
+ c=mix(c,glow,pow(clamp(1.-sd/R,0.,1.),2.));c=mix(c,vec3(1.),1.-smoothstep(R*.12,R*.17,sd));
+ float x=(p.x-576.)/576.,edge=hy+55.*hi*x*x,dy=p.y-edge;
+ if(dy>0.){
+  float d=(200.+uAir*500.)/(p.y-hy+2.);vec2 q=vec2((p.x-576.)*d/420.,d*.35);
+  vec3 g=mix(texture2D(land,q+vec2(uU,0.)).rgb,texture2D(sea,q+vec2(uU+sin(uT)*.01,0.)).rgb,uSea);
+  vec4 cl=texture2D(cloud,q*vec2(1.,1.+hi)+vec2(uC,.3));
+  g=mix(g,cl.rgb,cl.a*clamp((uAir-.22)*4.,0.,1.)*(1.-hi*.3));
+  g=mix(g,haze,(1.-smoothstep(0.,70.,dy))*(1.-hi*.6));c=g;
+  c+=uSunset*vec3(.35,.22,.08)*step(.55,fract(p.y*.11+sin(p.x*.08+uT*3.)*.4))*(1.-smoothstep(20.,90.,abs(p.x-820.)))*(1.-smoothstep(0.,150.,dy));
+  for(int i=0;i<3;i++){float n=float(i),sx=1300.-mod(uShip+n*470.,1450.),sy=hy+60.+n*45.,z=(1.2-uAir*.7)*(1.+n*.4);
+   c=mix(c,vec3(.9),uSea*max(box(p,vec2(sx,sy-3.*z),vec2(sx+22.*z,sy+3.*z)),.6*box(p,vec2(sx-60.*z,sy),vec2(sx,sy+2.))));}
+ }else c=mix(c,haze,(1.-smoothstep(0.,25.,-dy))*(1.-hi));
+ c=mix(c,atmo,hi*(1.-smoothstep(0.,24.,abs(dy))));
+ if(uAir<.005&&p.y>400.){c=mix(vec3(.55,.58,.62),vec3(.08,.1,.15),uNight);if(p.y>460.&&p.y<466.&&mod(p.x+uRun,100.)<mix(50.,8.,uNight))c=mix(vec3(.95),vec3(1.,.83,.48),uNight);}
+ vec4 o=texture2D(over,v);
+ c=mix(c,mix(mix(vec3(.91,.93,.96),vec3(.85,.54,.53),uSunset),vec3(.16,.19,.28),uNight),uThru*.92);
+ c=mix(c,o.rgb,o.a);
+ if(mod(uT,1.4)<.12&&length(p-vec2(469.,345.-uAir*22.))<7.)c=vec3(1.,.19,.19);
+ gl_FragColor=vec4(c,1.);
+}`});
 const shades=[];
 [-1.05,-.15,.75].forEach((z,n)=>{
  const f=add(new THREE.CircleGeometry(.36,40),M(0xf0ece2),-1.443,1.25,z);f.rotation.y=Math.PI/2;f.scale.y=1.3;
@@ -189,7 +219,7 @@ function flush(){rush(1.5);say('シュゴッ。機内の真空式トイレで流
 function wash(){rush(1);say('温かいお湯で手を洗いました')}
 
 // 部屋の外はまとめて、歩いている間だけ描画
-const outside=new THREE.Group();outside.add(...S.children.slice(n0));S.add(outside);outside.visible=false;
+const outside=new THREE.Group();outside.add(...S.children.slice(n0));S.add(outside);
 const out=document.createElement('button');out.style.cssText='position:absolute;bottom:8px';V.append(out);
 out.onclick=()=>{if(cam=='歩')face(0,-.12);else{doorOpen=true;walk()}};
 let outMode;
@@ -221,45 +251,37 @@ function paint(fn){const c=document.createElement('canvas');c.width=c.height=256
 const n1=noise(),n2=noise(),lim=v=>Math.max(0,Math.min(1,v));
 const clouds=[[[255,255,255],[150,175,210]],[[255,190,140],[120,80,120]],[[100,115,160],[25,32,60]]].map(([a,b])=>paint(i=>{const k=lim((n1[i]-.42)*4),s=lim((n1[i]-n1[(i+1536)%65536])*7+.55);return[...a.map((v,j)=>b[j]+(v-b[j])*s),k*245]}));
 const lands=[0,1,2].map(t=>paint(i=>{const h=n1[i],f=n2[((i>>11)*97+((i&255)>>3)*13)*31%65536];let c=h<.45?[30,75,115]:h<.47?[180,170,130]:[55+f*90,85+f*55,50+f*30];if(t==1)c=[c[0]*1.1,c[1]*.7,c[2]*.6];if(t==2){c=[5,9,18];if(h>.47&&Math.random()<lim((n2[i]-.45)*3))c=[255,190+Math.random()*60,100]}return[...c,255]}));
-// 奥行きをつけて面を敷く
-function plane(img,hy,h,shift){const g=sky.g;for(let y=hy+2;y<512;y+=2){const d=h/(y-hy),w=Math.max(120,420/d),o=(shift/d)%w,v=(d*90|0)%256;for(let x=-o;x<1152;x+=w)g.drawImage(img,0,v,256,1,x,y,w+1,2)}}
-function grad(y0,y1,...c){const g=sky.g,gr=g.createLinearGradient(0,y0,0,y1);c.forEach((v,i)=>gr.addColorStop(i/(c.length-1),v));g.fillStyle=gr;g.fillRect(0,y0,1152,y1-y0)}
 let travel=0,last=0;
 // 海のテクスチャと、現在地が海の上かの判定
 const seas=[[[8,62,120],[90,170,210]],[[60,35,85],[255,150,90]],[[3,10,26],[60,85,130]]].map(([a,b])=>paint(i=>{const y=i>>8,x=i&255,k=lim((n2[(y*4%256)*256+x]-.52)*3.5)+(Math.random()<.008?.8:0);return[...a.map((v,j)=>v+(b[j]-v)*lim(k)+(n1[i]-.5)*30),255]}));
 let seaA=0,under=0,wasSea=false;
 function overSea(){if(under)return under==1;const[x,y]=route(prog);return!land.some(p=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[d,e]=p[j];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c})}
-function drawSky(){const g=sky.g,air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0;
- const low=(1-air)**4,spd=phase=='巡航'?25:phase=='離陸'?(pt<35?500*(pt/35)**2:25+475*low):phase=='着陸'?(pt<1440?25+300*low:325*lim((1500-pt)/60)):0;travel+=spd*Math.min(.1,T-last)*Math.min(speed,8);last=T;
- const hy=Math.round(320-air*50),haze=['#cfe6f8','#ffb06a','#1d2b4d'][time];
- grad(0,hy+2,['#0b3d8c','#1c1b4d','#01030c'][time],['#4c93dc','#7a4a80','#0a1430'][time],haze);
- const hi=lim((air-.6)/.4),bulge=55*hi;
- if(hi){g.globalAlpha=hi;grad(0,hy-40,'#000208',['#06256b','#140f3a','#000208'][time],['#2f78d0','#5a3a70','#061030'][time]+'00');g.fillStyle='#fff';stars.forEach(s=>{g.globalAlpha=hi*.7;g.fillRect(s[0]*2.25,s[1]*.7,2,2)});g.globalAlpha=1}
- if(time==2){g.fillStyle='#fff';stars.forEach((s,i)=>{g.globalAlpha=.4+.5*Math.abs(Math.sin(T+i));g.fillRect(s[0]*2.25,s[1]*1.4,2,2)});g.globalAlpha=1}
- const sx=820,sy=time==0?70:time==1?hy-35:100,r=time==1?150:90,glow=g.createRadialGradient(sx,sy,0,sx,sy,r);glow.addColorStop(0,'#fff');glow.addColorStop(.14,['#fffbe8','#ffd27a','#e8eeff'][time]);glow.addColorStop(.18,['#fff6','#ff9a4088','#8899cc33'][time]);glow.addColorStop(1,'#fff0');g.fillStyle=glow;g.fillRect(sx-r,sy-r,r*2,r*2);
- const curve=()=>{g.beginPath();g.moveTo(0,hy+bulge);g.quadraticCurveTo(576,hy-bulge,1152,hy+bulge)};
- const sea=overSea();seaA+=((sea?1:0)-seaA)*.08;if(sea!=wasSea){wasSea=sea;if(air>.005)say(sea?'窓の下に海が広がってきました':'窓の下に陸地が見えてきました')}
- g.save();curve();g.lineTo(1152,512);g.lineTo(0,512);g.clip();
- plane(lands[time],hy,200+air*500,travel);
- if(seaA>.02){g.globalAlpha=seaA;plane(seas[time],hy,200+air*500,travel+Math.sin(T)*4);for(let i=0;i<3;i++){const x=1300-(travel*.5+i*470)%1450,y=hy+60+i*45,s=(1.2-air*.7)*(1+i*.4);g.fillStyle='#fff8';g.fillRect(x-60*s,y,60*s,2);g.fillStyle=time==2?'#ffd37a':'#e8e8e8';g.fillRect(x,y-3*s,22*s,6*s)}g.globalAlpha=1}
- if(air>.22){g.globalAlpha=lim((air-.22)*4)*(1-hi*.3);plane(clouds[time],hy,220+hi*500,travel*.8);g.globalAlpha=1}
- g.restore();
- g.globalAlpha=1-hi;grad(hy-25,hy+70,haze+'00',haze,haze+'00');g.globalAlpha=1;
- if(hi){[[46,'22'],[26,'33'],[12,'66'],[4,'cc']].forEach(([w,a])=>{g.lineWidth=w;g.strokeStyle=['#8fd0ff','#ff9a6a','#4a78d0'][time]+a;g.globalAlpha=hi;curve();g.stroke()});g.globalAlpha=1}
- if(time==1){g.fillStyle='#ffc06055';for(let i=0;i<60;i++)g.fillRect(sx-40+Math.sin(i*7+T*3)*(10+i),hy+8+i*2.5,35,2)}
- if(air<.005){g.fillStyle=time==2?'#151a26':'#8b939d';g.fillRect(0,400,1152,112);for(let i=0;i<14;i++){const x=((i*100-travel*2)%1400+1400)%1400-100;g.fillStyle=time==2?'#ffd37a':'#f4f4ee';g.fillRect(x,460,time==2?8:50,6);if(!spd){g.fillStyle='#6d7889';g.fillRect(i*90,hy-5-i*37%45,80,60+i*37%45);g.fillStyle=time==2?'#ffd98a':'#bcd8ee';for(let k=0;k<5;k++)g.fillRect(i*90+8+k*14,hy+15,8,8)}}}
- // 雲を突き抜ける
- const thru=lim(1-Math.abs(air-.2)*30);if(thru){g.fillStyle=['#e8eef5','#d89a88','#283048'][time];g.globalAlpha=thru*.92;g.fillRect(0,0,1152,512);g.globalAlpha=1}
- // 高高度では窓に氷の結晶がつく
- if(hi){g.strokeStyle='#ffffffbb';g.lineWidth=1.5;g.globalAlpha=hi;for(let w=0;w<3;w++)for(let i=0;i<26;i++){const x=w*384+80+i*9+Math.sin(i*7)*8,y=500-Math.abs(Math.sin(i*3+w))*34-((i-13)**2)*.35,r=3+i*5%7;g.beginPath();for(let k=0;k<3;k++){const c=Math.cos(k*1.05)*r,s=Math.sin(k*1.05)*r;g.moveTo(x-c,y-s);g.lineTo(x+c,y+s)}g.stroke()}g.globalAlpha=1}
- // 主翼とエンジン
- const bend=air*22,poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x,y));g.fill()};
+const ov=tex(576,256);ov.g.scale(.5,.5);ov.t.minFilter=THREE.LinearFilter;ov.t.generateMipmaps=false;U.over.value=ov.t;
+const toTex=c=>{const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
+const landT=lands.map(toTex),seaT=seas.map(toTex),cloudT=clouds.map(toTex);
+// 翼・空港の建物・氷は、変化したときだけ描き直す
+let ovKey='';
+function drawOver(air,hi,parked){const bend=Math.round(air*22),key=[time,bend,Math.round(hi*10),parked].join();if(key==ovKey)return;ovKey=key;
+ const g=ov.g;g.clearRect(0,0,1152,512);
+ if(parked){const hy=320;for(let i=0;i<14;i++){g.fillStyle='#6d7889';g.fillRect(i*90,hy-5-i*37%45,80,60+i*37%45);g.fillStyle=time==2?'#ffd98a':'#bcd8ee';for(let k=0;k<5;k++)g.fillRect(i*90+8+k*14,hy+15,8,8)}}
+ if(hi){g.strokeStyle='#ffffffbb';g.lineWidth=2;g.globalAlpha=hi;for(let w=0;w<3;w++)for(let i=0;i<26;i++){const x=w*384+80+i*9+Math.sin(i*7)*8,y=500-Math.abs(Math.sin(i*3+w))*34-((i-13)**2)*.35,r=3+i*5%7;g.beginPath();for(let k=0;k<3;k++){const c=Math.cos(k*1.05)*r,s=Math.sin(k*1.05)*r;g.moveTo(x-c,y-s);g.lineTo(x+c,y+s)}g.stroke()}g.globalAlpha=1}
+ const poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x,y));g.fill()};
  g.fillStyle=['#7d8896','#5d4552','#171c28'][time];g.beginPath();g.ellipse(170,462,85,34,-.08,0,7);g.fill();
  poly(['#c3ccd6','#a98282','#2b3345'][time],[[0,370],[440,400-bend],[455,416-bend],[0,480]]);
  poly(['#eef2f6','#ffc49a','#56607a'][time],[[0,370],[440,400-bend],[440,405-bend],[0,388]]);
  poly(['#1c3d7a','#3a2450','#101830'][time],[[440,402-bend],[462,345-bend],[476,345-bend],[456,416-bend]]);
- if(T%1.4<.12){g.fillStyle='#ff3030';g.beginPath();g.arc(469,345-bend,7,0,7);g.fill()}
- sky.t.needsUpdate=true}
+ ov.t.needsUpdate=true}
+function drawSky(){const air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0;
+ const low=(1-air)**4,spd=phase=='巡航'?25:phase=='離陸'?(pt<35?500*(pt/35)**2:25+475*low):phase=='着陸'?(pt<1440?25+300*low:325*lim((1500-pt)/60)):0,dt=Math.min(.1,T-last);travel+=spd*dt*Math.min(speed,8);last=T;
+ const sea=overSea();seaA+=((sea?1:0)-seaA)*Math.min(1,dt*1.5);if(sea!=wasSea){wasSea=sea;if(air>.005)say(sea?'窓の下に海が広がってきました':'窓の下に陸地が見えてきました')}
+ const hy=320-air*50,pick=a=>a[time];
+ U.uT.value=T%1000;U.uHy.value=hy;U.uAir.value=air;U.uSea.value=seaA;U.uThru.value=lim(1-Math.abs(air-.2)*30);
+ U.uU.value=travel/420%1;U.uC.value=travel*.8/420%1;U.uRun.value=travel*2%100;U.uShip.value=travel*.5%1450;
+ U.uNight.value=time==2?1:0;U.uSunset.value=time==1?1:0;U.sunY.value=pick([70,hy-35,100]);
+ U.top.value.set(pick(['#0b3d8c','#1c1b4d','#01030c']));U.mid.value.set(pick(['#4c93dc','#7a4a80','#0a1430']));U.haze.value.set(pick(['#cfe6f8','#ffb06a','#1d2b4d']));
+ U.glow.value.set(pick(['#ffd27a','#ff9a40','#8899cc']));U.atmo.value.set(pick(['#8fd0ff','#ff9a6a','#4a78d0']));
+ U.land.value=landT[time];U.sea.value=seaT[time];U.cloud.value=cloudT[time];
+ drawOver(air,lim((air-.6)/.4),!spd&&air<.005)}
 // 大まかな大陸の輪郭(経度,緯度)
 const land=['-10,36 -9,44 -2,44 -5,48 8,54 5,62 25,71 70,73 105,78 180,68 160,60 140,54 130,43 122,40 122,30 108,21 105,9 100,13 98,8 90,22 80,10 72,20 60,25 50,30 56,24 43,13 33,30 36,36 27,41 15,38 3,43','-17,15 -10,35 10,37 32,31 43,11 51,11 40,-15 20,-35 9,0 -8,5','-168,66 -130,70 -80,72 -55,52 -70,43 -81,25 -97,27 -97,16 -80,8 -105,20 -124,40 -135,58','-80,8 -35,-6 -55,-35 -73,-54 -71,-18','114,-22 130,-12 142,-11 153,-28 145,-38 115,-34','130,31 136,34 141,36 142,45 140,41 133,36','95,5 106,-6 104,0','109,1 119,5 117,-4','131,-1 150,-8 141,-9'].map(s=>s.split(' ').map(p=>p.split(',').map(Number)));
 const geo=[[2.5,49,-8],[-73.8,40.6,-14],[55.4,25.3,-5],[104,1.4,-1]],RAD=Math.PI/180;
@@ -301,8 +323,8 @@ function grad2(g,y0,y1,a,b){const q=g.createLinearGradient(0,y0,0,y1);q.addColor
 
 function size(){const w=V.clientWidth,h=V.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
 new ResizeObserver(size).observe(V);
-const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clock=new THREE.Clock();let frame=0,skyAt=-1,tvAt=-1;
-function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.1);T+=dt;const d=dests[dest];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clock=new THREE.Clock();let frame=0,tvAt=-1,lastF=-99;
+function loop(t=0){requestAnimationFrame(loop);if(t-lastF<31)return;lastF=t;const dt=Math.min(clock.getDelta(),.1);T+=dt;const d=dests[dest];
  if(phase!='搭乗中'&&phase!='到着'){pt+=dt*speed;prog=Math.min(1,prog+dt*speed/total());
   if(phase=='離陸'&&pt>=1200){phase='巡航';say('高高度に到達！高度11,500m。空は濃い青になり、地球の丸みが見えます');chime()}
   if(phase=='巡航'&&prog>=1-1500/total())fly('着陸');
@@ -313,7 +335,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.
  const rec=pose<1?pose*.5:.5+(pose-1)*1.02;back.rotation.x=rec;leg.rotation.x=-1.25*Math.max(0,1-pose);
  if(poseT==2&&pose>1.9)duvet.visible=true;
  door.position.z+=((doorOpen?1:0)-door.position.z)*Math.min(1,dt*3);
- outside.visible=cam=='歩';if(outMode!==outside.visible){outMode=outside.visible;out.textContent=outMode?'席に戻る':'外に出る';out.style.left=outMode?'8px':'auto';out.style.right=outMode?'auto':'8px'}
+ if(outMode!==(cam=='歩')){outMode=cam=='歩';out.textContent=outMode?'席に戻る':'外に出る';out.style.left=outMode?'8px':'auto';out.style.right=outMode?'auto':'8px'}
  const top=cam=='上';ceil.visible=!top;ceils.forEach(c=>c.visible=!top);pad.style.display=cam=='歩'?'grid':'none';
  wcDoor.position.x+=((wcOpen?2.95:2.15)-wcDoor.position.x)*Math.min(1,dt*3);wcDoor.position.z=wcOpen?-5.35:-5.42;lid.rotation.x+=((lidOpen?-1.7:0)-lid.rotation.x)*Math.min(1,dt*5);
  if(top){C.position.set(2.6,3.9,2.4);C.lookAt(0,.4,-.1);C.fov=60*fov/72}else{const k=Math.min(1,pose/2);C.position.set(0,1.25-.3*k+massage,.62+.45*k);C.rotation.set(pitch,yaw,0);C.fov=fov}
@@ -321,8 +343,8 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.
  C.position.x+=(Math.random()-.5)*rumble;C.position.y+=(Math.random()-.5)*rumble;C.updateProjectionMatrix();
  hemi.intensity=shadeOn?.3:[.75,.5,.22][time];
  if(gain)gain.gain.value=sound?(phase=='離陸'?.7:phase=='搭乗中'||phase=='到着'?.08:.3):0;
- if(T-skyAt>=1/12){skyAt=T;drawSky()}
- const full=!$('full').hidden;if((cam!='歩'||full)&&T-tvAt>=(!started?.2:ch<2?.6:1/12)){tvAt=T;drawTV()}
+ const full=!$('full').hidden;
+ drawSky();if((cam!='歩'||full)&&T-tvAt>=(!started?.2:ch<2?.6:1/12)){tvAt=T;drawTV()}
  if(frame++%6==0){const air=phase=='巡航'?1:phase=='離陸'?lim((pt-35)/1165):phase=='着陸'?lim((1440-pt)/1440):0,m=Math.round(d[1]*60*(1-prog));
   $('info').textContent=`東京発 ${d[0]}行き ${phase}｜高度 ${Math.round(air*11500)}m　残り ${m/60|0}時間${m%60}分${speed>1?`　▶▶${speed}倍`:''}`}
  if(!full)R.render(S,C)}
